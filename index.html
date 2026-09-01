@@ -67,18 +67,12 @@ async function saveToSheet(record){
       "Content-Type":"application/json"
     },
     body:JSON.stringify({
-      date:new Date(record.date)
-        .toLocaleDateString('sv-SE'),
-
+      date:record.date,
       store:record.store,
-
       category:record.category,
-
       amount:record.amount,
-
       memo:record.memo
     })
-
   });
 
 }
@@ -91,35 +85,21 @@ function addRecord(){
    return
  }
 
- const record = {
-   id:Date.now(),
-   date:new Date(
-      (date.value||localDate()) +
-      'T12:00:00'
-   ).toISOString(),
+records.push(record);
 
-   type,
-   amount:a,
-   category:category.value,
-   store:store.value.trim(),
-   memo:memo.value.trim()
- };
+localStorage.setItem(
+  key,
+  JSON.stringify(records)
+);
 
- records.push(record);
+saveToSheet(record);
 
- localStorage.setItem(
-   key,
-   JSON.stringify(records)
- );
+amount.value='';
+store.value='';
+memo.value='';
+date.value=localDate();
 
- saveToSheet(record);
-
- amount.value='';
- store.value='';
- memo.value='';
- date.value=localDate();
-
- render();
+render();
 
 }
 `function del(id){records=records.filter(x=>x.id!==id);localStorage.setItem(key,JSON.stringify(records));render()}
