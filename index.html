@@ -39,6 +39,8 @@ h2{font-size:18px;margin:4px 0 14px}.row{display:flex;gap:8px}.row>*{flex:1}inpu
  <div class="footer">家計データとレシート画像はサーバーへ保存せず、この端末内で処理します</div>
 </div>
 <script>
+const SHEET_API =
+https://script.google.com/macros/s/AKfycbzyt6hdW7eT6CzhKKwQ0XEkIu7NkafdJAa7kVczJhEYL5-MdxtIkN_m77l2d8ReEqoZ/exec
 let type='expense', selectedImage=null;
 const key='kozukai_records_v2', oldKey='kozukai_records_v1', budgetKey='kozukai_budget_v1';
 let records=JSON.parse(localStorage.getItem(key)||localStorage.getItem(oldKey)||'[]');
@@ -56,8 +58,71 @@ function parseReceipt(text){const lines=text.split(/\r?\n/).map(s=>s.replace(/\s
  let d='';const dm=text.match(/(20\d{2})[\/\.\-年]\s*(\d{1,2})[\/\.\-月]\s*(\d{1,2})日?/);if(dm)d=`${dm[1]}-${dm[2].padStart(2,'0')}-${dm[3].padStart(2,'0')}`;
  return{store,amount,date:d,category:guessCategory(store+' '+text)};}
 function guessCategory(t){const rules=[['食費',/セブン|ローソン|ファミリーマート|ファミマ|スーパー|ストア|食品|弁当|パン|レストラン|食堂|マート|イオン/],['飲み物',/珈琲|コーヒー|カフェ|スターバックス|ドリンク|自販機/],['日用品',/ドラッグ|薬局|ホームセンター|ダイソー|セリア/],['交通費',/駅|鉄道|タクシー|バス|駐車|ガソリン|ENEOS/],['医療費',/病院|医院|クリニック|歯科/],['趣味',/映画|書店|ゲーム|カラオケ/]];return (rules.find(r=>r[1].test(t))||['その他'])[0];}
-function addRecord(){const a=Number(amount.value);if(!a||a<0){alert('金額を入力してください');return}records.push({id:Date.now(),date:new Date((date.value||localDate())+'T12:00:00').toISOString(),type,amount:a,category:category.value,store:store.value.trim(),memo:memo.value.trim()});localStorage.setItem(key,JSON.stringify(records));amount.value='';store.value='';memo.value='';date.value=localDate();render();}
-function del(id){records=records.filter(x=>x.id!==id);localStorage.setItem(key,JSON.stringify(records));render()}
+async function saveToSheet(record){
+
+  fetch(SHEET_API,{
+    method:"POST",
+    mode:"no-cors",
+    headers:{
+      "Content-Type":"application/json"
+    },
+    body:JSON.stringify({
+      date:new Date(record.date)
+        .toLocaleDateString('sv-SE'),
+
+      store:record.store,
+
+      category:record.category,
+
+      amount:record.amount,
+
+      memo:record.memo
+    })
+
+  });
+
+}
+function addRecord(){
+
+ const a=Number(amount.value);
+
+ if(!a||a<0){
+   alert('金額を入力してください');
+   return
+ }
+
+ const record = {
+   id:Date.now(),
+   date:new Date(
+      (date.value||localDate()) +
+      'T12:00:00'
+   ).toISOString(),
+
+   type,
+   amount:a,
+   category:category.value,
+   store:store.value.trim(),
+   memo:memo.value.trim()
+ };
+
+ records.push(record);
+
+ localStorage.setItem(
+   key,
+   JSON.stringify(records)
+ );
+
+ saveToSheet(record);
+
+ amount.value='';
+ store.value='';
+ memo.value='';
+ date.value=localDate();
+
+ render();
+
+}
+`function del(id){records=records.filter(x=>x.id!==id);localStorage.setItem(key,JSON.stringify(records));render()}
 function monthRecords(offset=0){const d=new Date();d.setMonth(d.getMonth()+offset);const k=monthKey(d);return records.filter(x=>monthKey(new Date(x.date))===k)}
 function renderInsights(curr,out){const elapsed=new Date().getDate(),days=new Date(new Date().getFullYear(),new Date().getMonth()+1,0).getDate(),pace=out/elapsed*days;let cards=[];if(budget&&out>budget)cards.push(['warn',`今月は予算を ${yen(out-budget)} 超えています。`]);else if(budget&&pace>budget)cards.push(['warn',`今月ちょっと使いすぎです。このペースでは月末に約 ${yen(pace)} になる見込みです。`]);else cards.push(['good',`今月は予算内です。あと ${yen(Math.max(0,budget-out))} 使えます。`]);
  const prev=monthRecords(-1).filter(x=>x.type==='expense'), cats=[...new Set([...curr,...prev].map(x=>x.category))];let changes=cats.map(c=>{const a=curr.filter(x=>x.type==='expense'&&x.category===c).reduce((s,x)=>s+x.amount,0),b=prev.filter(x=>x.type==='expense'&&x.category===c).reduce((s,x)=>s+x.amount,0);return{c,a,b,p:b?Math.round((a-b)/b*100):null}}).filter(x=>x.a||x.b).sort((a,b)=>b.a-a.a);const notable=changes.find(x=>x.p!==null&&Math.abs(x.p)>=10);if(notable)cards.push([notable.p>0?'warn':'good',`先月より${notable.c}が ${Math.abs(notable.p)}% ${notable.p>0?'増えています':'減っています'}。`]);else if(!prev.length)cards.push(['',`先月分の記録がたまると、カテゴリ別の増減を分析します。`]);insights.innerHTML=cards.map(x=>`<div class="analysis ${x[0]}">${x[1]}</div>`).join('');const max=Math.max(1,...changes.map(x=>x.a));categoryChart.innerHTML=changes.slice(0,6).map(x=>`<div class="category-row"><span>${escapeHtml(x.c)}</span><div class="mini-bar"><div style="width:${x.a/max*100}%"></div></div><b>${yen(x.a)}</b></div>`).join('');}
